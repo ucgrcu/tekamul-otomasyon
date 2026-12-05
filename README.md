@@ -1,0 +1,1 @@
+# tekamul-otomasyon
