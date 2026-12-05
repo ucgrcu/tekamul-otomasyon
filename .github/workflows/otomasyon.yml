@@ -1,4 +1,4 @@
-name: Tekamul Mahfili 7/24 Otomasyon
+name: Tekamul Otomasyon
 
 on:
   schedule:
@@ -9,7 +9,7 @@ jobs:
   calistir:
     runs-on: ubuntu-latest
     steps:
-      - name: Depo dosyalarını çek
+      - name: Depoyu Cek
         uses: actions/checkout@v4
 
       - name: Python 3.11 Kur
@@ -17,12 +17,15 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Gerekli kütüphaneleri yükle
+      - name: Kutuphaneleri Yukle
         run: |
-          pip install google-api-python-client google-auth google-genai requests
+          pip install google-api-python-client google-auth google-auth-oauthlib requests
 
       - name: Otomasyon motorunu çalıştır
         env:
-          GOOGLE_DRIVE_KEY: ${{ secrets.GOOGLE_DRIVE_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_DRIVE_KEY: ${{ secrets.GOOGLE_DRIVE_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: python main_otomasyon.py
