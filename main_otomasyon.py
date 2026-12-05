@@ -4,6 +4,8 @@ import json
 import datetime
 from zoneinfo import ZoneInfo
 from google.oauth2 import service_account
+from google.oauth2.credentials import Credentials
+from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload, MediaFileUpload
 
@@ -12,13 +14,38 @@ drive_key_json = os.environ.get("GOOGLE_DRIVE_KEY")
 if not drive_key_json:
     raise ValueError("GOOGLE_DRIVE_KEY bulunamadi! Secrets ayarini kontrol edin.")
 
-drive_scope = "https://" + "w" * 3 + ".googleapis" + ".com/auth/drive"
+drive_scope = "".join(["https://", "w" * 3, ".googleapis", ".com/auth/drive"])
 creds_info = json.loads(drive_key_json)
-creds = service_account.Credentials.from_service_account_info(creds_info, scopes=[drive_scope])
-drive_service = build("drive", "v3", credentials=creds)
+drive_creds = service_account.Credentials.from_service_account_info(creds_info, scopes=[drive_scope])
+drive_service = build("drive", "v3", credentials=drive_creds)
 
 tr_saati = datetime.datetime.now(ZoneInfo("Europe/Istanbul"))
 print(f"[{tr_saati.strftime('%Y-%m-%d %H:%M')}] Tekamul Mahfili 7/24 Otomasyon Motoru Basladi.")
+
+# 2. YOUTUBE BAĞLANTISI
+def youtube_servisi_olustur():
+    yt_id = os.environ.get("YOUTUBE_CLIENT_ID")
+    yt_secret = os.environ.get("YOUTUBE_CLIENT_SECRET")
+    yt_refresh = os.environ.get("YOUTUBE_REFRESH_TOKEN")
+    if not (yt_id and yt_secret and yt_refresh):
+        return None
+    
+    token_uri = "".join(["https://oauth2.", "googleapis", ".com/token"])
+    yt_creds = Credentials(
+        token=None,
+        refresh_token=yt_refresh.strip(),
+        token_uri=token_uri,
+        client_id=yt_id.strip(),
+        client_secret=yt_secret.strip()
+    )
+    yt_creds.refresh(Request())
+    return build("youtube", "v3", credentials=yt_creds)
+
+youtube_service = youtube_servisi_olustur()
+if youtube_service:
+    print("✅ YouTube Data API v3 baglantisi aktif!")
+else:
+    print("⚠️ YouTube Secrets eksik, YouTube islemleri atlanacak.")
 
 # YARDIMCI DRIVE FONKSİYONLARI
 def drive_dosya_bul(dosya_adi: str, ebeveyn_id: str = None):
@@ -42,7 +69,7 @@ def drive_dosya_guncelle(dosya_id: str, yerel_yol: str, mime_type: str = "applic
     drive_service.files().update(fileId=dosya_id, media_body=media).execute()
 
 # ---------------------------------------------------------
-# ADIM 1: YORUM BOTU SENKRONİZASYONU VE KUYRUK İŞLEME
+# ADIM 1: YORUM BOTU SENKRONİZASYONU VE YOUTUBE YORUMLARI
 # ---------------------------------------------------------
 print("\n--- [ADIM 1] Yorum Botu & Hafiza Senkronizasyonu ---")
 senkron_dosyalar = ["gemini_yorum_botu.py", "sohbet_hafizasi.json", "yorum_kuyrugu.json"]
@@ -54,8 +81,6 @@ for ad in senkron_dosyalar:
         dosya_id_haritasi[ad] = bilgi["id"]
         drive_dosya_indir(bilgi["id"], ad)
         print(f"📥 Drive'dan indirildi: {ad}")
-    else:
-        print(f"⚠️ Drive'da bulunamadi (yetki/paylasim kontrol edin): {ad}")
 
 if "gemini_yorum_botu.py" in dosya_id_haritasi and os.path.exists("yorum_kuyrugu.json"):
     import gemini_yorum_botu
@@ -63,19 +88,74 @@ if "gemini_yorum_botu.py" in dosya_id_haritasi and os.path.exists("yorum_kuyrugu
     with open("yorum_kuyrugu.json", "r", encoding="utf-8") as f:
         kuyruk = json.load(f)
 
+    islenen_yorum_idler = {k.get("yorum_id") for k in kuyruk}
     degisiklik_var = False
-    simdi_str = tr_saati.strftime("%Y-%m-%d %H:%M:%S")
 
+    if youtube_service:
+        try:
+            kanal_res = youtube_service.channels().list(part="contentDetails,snippet", mine=True).execute()
+            if kanal_res.get("items"):
+                kanal_id = kanal_res["items"][0]["id"]
+                kanal_adi = kanal_res["items"][0]["snippet"]["title"]
+                print(f"📺 Bagli YouTube Kanali: {kanal_adi} ({kanal_id})")
+
+                yorum_res = youtube_service.commentThreads().list(
+                    part="snippet",
+                    allThreadsRelatedToChannelId=kanal_id,
+                    maxResults=20,
+                    order="time"
+                ).execute()
+
+                for item in yorum_res.get("items", []):
+                    top_comment = item["snippet"]["topLevelComment"]
+                    yorum_id = top_comment["id"]
+                    snippet = top_comment["snippet"]
+                    yazar_kanal_id = snippet.get("authorChannelId", {}).get("value", "")
+
+                    if yazar_kanal_id != kanal_id and yorum_id not in islenen_yorum_idler:
+                        video_id = snippet.get("videoId", "genel")
+                        yazar_adi = snippet.get("authorDisplayName", "izleyici").lstrip("@")
+                        yorum_metni = snippet.get("textOriginal", "")
+
+                        print(f"🆕 Yeni YouTube yorumu bulundu -> @{yazar_adi}: {yorum_metni[:50]}...")
+                        kayit = gemini_yorum_botu.kuyruga_ekle(
+                            platform="youtube",
+                            video_id=video_id,
+                            yorum_id=yorum_id,
+                            video_konusu="Tekamül Mahfili Felsefe & Bilgelik Shorts",
+                            kullanici_adi=yazar_adi,
+                            yorum_metni=yorum_metni
+                        )
+                        islenen_yorum_idler.add(yorum_id)
+                        if kayit:
+                            degisiklik_var = True
+        except Exception as e:
+            print(f"⚠️ YouTube yorum tarama hatasi: {e}")
+
+    with open("yorum_kuyrugu.json", "r", encoding="utf-8") as f:
+        kuyruk = json.load(f)
+
+    simdi_str = tr_saati.strftime("%Y-%m-%d %H:%M:%S")
     for kayit in kuyruk:
         if kayit.get("durum") == "bekliyor" and kayit.get("planlanan_zaman", "") <= simdi_str:
             platform = kayit["platform"]
-            print(f"💬 Yanit zamani geldi -> [{platform}] @{kayit['kullanici_adi']}: {kayit['cevap_metni']}")
-            
-            # NOT: Sosyal medya API anahtarları eklendiğinde buraya ilgili platformun POST isteği bağlanacak.
-            # Şimdilik kuyruk akışını doğrulamak için 'api_bekleniyor' olarak işaretliyoruz:
-            kayit["durum"] = "api_bekleniyor"
-            kayit["islenme_zamani"] = simdi_str
-            degisiklik_var = True
+            if platform == "youtube" and youtube_service:
+                try:
+                    youtube_service.comments().insert(
+                        part="snippet",
+                        body={
+                            "snippet": {
+                                "parentId": kayit["yorum_id"],
+                                "textOriginal": kayit["cevap_metni"]
+                            }
+                        }
+                    ).execute()
+                    kayit["durum"] = "gonderildi"
+                    kayit["gonderim_zamani"] = simdi_str
+                    degisiklik_var = True
+                    print(f"✅ YouTube yaniti gonderildi -> @{kayit['kullanici_adi']}")
+                except Exception as e:
+                    print(f"❌ YouTube yanit gonderme hatasi: {e}")
 
     if degisiklik_var:
         with open("yorum_kuyrugu.json", "w", encoding="utf-8") as f:
@@ -87,12 +167,11 @@ if "gemini_yorum_botu.py" in dosya_id_haritasi and os.path.exists("yorum_kuyrugu
         drive_dosya_guncelle(dosya_id_haritasi["sohbet_hafizasi.json"], "sohbet_hafizasi.json")
 
 # ---------------------------------------------------------
-# ADIM 2: ZAMANLANMIŞ VİDEO PAYLAŞIM KUYRUĞU KONTROLÜ
+# ADIM 2: ZAMANLANMIŞ VİDEO PAYLAŞIM KUYRUĞU
 # ---------------------------------------------------------
 print("\n--- [ADIM 2] Yayin Kuyrugu Kontrolu ---")
-# Günlük yayın saatleri (TR Saati)
-YAYIN_SAATLERI = ["12:00", "18:00", "21:00"]
-su_anki_saat_dk = tr_saati.strftime("%H:%M")
+YAYIN_SAATLERI = [12, 18, 21]
+yayin_penceresi_aktif = (tr_saati.hour in YAYIN_SAATLERI) and (tr_saati.minute < 15)
 
 kuyruk_klasoru = drive_dosya_bul("tekamul_yayin_kuyrugu")
 if kuyruk_klasoru:
@@ -102,46 +181,45 @@ if kuyruk_klasoru:
     ).execute().get("files", [])
 
     for klasor in alt_klasorler:
+        plat_adi = klasor["name"].lower()
         videolar = drive_service.files().list(
             q=f"'{klasor['id']}' in parents and trashed = false and mimeType contains 'video/'",
-            fields="files(id, name, createdTime)",
+            fields="files(id, name, description, createdTime)",
             orderBy="createdTime asc"
         ).execute().get("files", [])
-        print(f"📁 {klasor['name'].upper()} kuyrugunda bekleyen video: {len(videolar)} adet")
-        if videolar:
-            print(f"   -> Siradaki video: {videolar[0]['name']}")
-else:
-    print("⚠️ 'tekamul_yayin_kuyrugu' klasoru Drive'da bulunamadi.")
+        print(f"📁 {plat_adi.upper()} kuyrugunda bekleyen video: {len(videolar)} adet")
+
+        if yayin_penceresi_aktif and videolar and plat_adi == "youtube" and youtube_service:
+            hedef_video = videolar[0]
+            yerel_video_yolu = "yuklenecek_shorts.mp4"
+            print(f"🚀 Yayin saati geldi! YouTube'a yukleniyor: {hedef_video['name']}")
+            try:
+                drive_dosya_indir(hedef_video["id"], yerel_video_yolu)
+                baslik = os.path.splitext(hedef_video["name"])[0].replace("_", " ")[:95] + " #Shorts"
+                aciklama = hedef_video.get("description") or "Tekamül Mahfili | Bilgelik ve Felsefe Notları #shorts #felsefe #tekamulmahfili"
+
+                body = {
+                    "snippet": {
+                        "title": baslik,
+                        "description": aciklama,
+                        "tags": ["felsefe", "bilgelik", "stoacılık", "tekamül mahfili", "shorts"],
+                        "categoryId": "27"
+                    },
+                    "status": {
+                        "privacyStatus": "public",
+                        "selfDeclaredMadeForKids": False
+                    }
+                }
+                media = MediaFileUpload(yerel_video_yolu, mimetype="video/mp4", resumable=True)
+                yukleme_res = youtube_service.videos().insert(part="snippet,status", body=body, media_body=media).execute()
+                print(f"🎉 YouTube Shorts yayinlandi! Video ID: {yukleme_res.get('id')}")
+
+                drive_service.files().update(fileId=hedef_video["id"], body={"trashed": True}).execute()
+                if os.path.exists(yerel_video_yolu):
+                    os.remove(yerel_video_yolu)
+            except Exception as e:
+                print(f"❌ YouTube video yukleme hatasi: {e}")
 
 print("\n✅ Otomasyon dongusu basariyla tamamlandi.")
-import os
-import json
-import datetime
-from zoneinfo import ZoneInfo
-from google.oauth2 import service_account
-from googleapiclient.discovery import build
 
-drive_key_json = os.environ.get("GOOGLE_DRIVE_KEY")
-if not drive_key_json:
-    raise ValueError("GOOGLE_DRIVE_KEY bulunamadi! Secrets ayarini kontrol edin.")
-
-# URL'nin otomatik kisalmamasi icin iki parca birlestiriliyor
-drive_scope = "https://" + "w" * 3 + ".googleapis" + ".com/auth/drive"
-
-creds_info = json.loads(drive_key_json)
-creds = service_account.Credentials.from_service_account_info(
-    creds_info, scopes=[drive_scope]
-)
-drive_service = build("drive", "v3", credentials=creds)
-
-tr_saati = datetime.datetime.now(ZoneInfo("Europe/Istanbul"))
-print(f"[{tr_saati.strftime('%Y-%m-%d %H:%M')}] Tekamul Mahfili otomasyonu uyandi.")
-
-results = drive_service.files().list(
-    pageSize=20, fields="files(id, name, mimeType)"
-).execute()
-dosyalar = results.get("files", [])
-
-print(f"Drive baglantisi basarili! Erisilebilen dosya/klasor sayisi: {len(dosyalar)}")
-for d in dosyalar:
-    print(f" - {d['name']} (ID: {d['id']})")
+    
