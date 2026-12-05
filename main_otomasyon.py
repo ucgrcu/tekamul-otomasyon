@@ -9,7 +9,6 @@ from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload, MediaFileUpload
 
-# 1. GOOGLE DRIVE BAĞLANTISI
 drive_key_json = os.environ.get("GOOGLE_DRIVE_KEY")
 if not drive_key_json:
     raise ValueError("GOOGLE_DRIVE_KEY bulunamadi! Secrets ayarini kontrol edin.")
@@ -22,7 +21,6 @@ drive_service = build("drive", "v3", credentials=drive_creds)
 tr_saati = datetime.datetime.now(ZoneInfo("Europe/Istanbul"))
 print(f"[{tr_saati.strftime('%Y-%m-%d %H:%M')}] Tekamul Mahfili 7/24 Otomasyon Motoru Basladi.")
 
-# 2. YOUTUBE BAĞLANTISI
 def youtube_servisi_olustur():
     yt_id = os.environ.get("YOUTUBE_CLIENT_ID")
     yt_secret = os.environ.get("YOUTUBE_CLIENT_SECRET")
@@ -47,7 +45,6 @@ if youtube_service:
 else:
     print("⚠️ YouTube Secrets eksik, YouTube islemleri atlanacak.")
 
-# YARDIMCI DRIVE FONKSİYONLARI
 def drive_dosya_bul(dosya_adi: str, ebeveyn_id: str = None):
     sorgu = f"name = '{dosya_adi}' and trashed = false"
     if ebeveyn_id:
@@ -67,10 +64,6 @@ def drive_dosya_indir(dosya_id: str, yerel_yol: str):
 def drive_dosya_guncelle(dosya_id: str, yerel_yol: str, mime_type: str = "application/json"):
     media = MediaFileUpload(yerel_yol, mimetype=mime_type, resumable=True)
     drive_service.files().update(fileId=dosya_id, media_body=media).execute()
-
-# ---------------------------------------------------------
-# ADIM 1: YORUM BOTU SENKRONİZASYONU VE YOUTUBE YORUMLARI
-# ---------------------------------------------------------
 print("\n--- [ADIM 1] Yorum Botu & Hafiza Senkronizasyonu ---")
 senkron_dosyalar = ["gemini_yorum_botu.py", "sohbet_hafizasi.json", "yorum_kuyrugu.json"]
 dosya_id_haritasi = {}
@@ -166,9 +159,6 @@ if "gemini_yorum_botu.py" in dosya_id_haritasi and os.path.exists("yorum_kuyrugu
     if "sohbet_hafizasi.json" in dosya_id_haritasi and os.path.exists("sohbet_hafizasi.json"):
         drive_dosya_guncelle(dosya_id_haritasi["sohbet_hafizasi.json"], "sohbet_hafizasi.json")
 
-# ---------------------------------------------------------
-# ADIM 2: ZAMANLANMIŞ VİDEO PAYLAŞIM KUYRUĞU
-# ---------------------------------------------------------
 print("\n--- [ADIM 2] Yayin Kuyrugu Kontrolu ---")
 YAYIN_SAATLERI = [12, 18, 21]
 yayin_penceresi_aktif = (tr_saati.hour in YAYIN_SAATLERI) and (tr_saati.minute < 15)
@@ -197,9 +187,8 @@ if kuyruk_klasoru:
             try:
                 drive_dosya_indir(hedef_video["id"], yerel_video_yolu)
                 
-                # Videoya ait .json bilgi kartını kontrol et
-                baslik = os.path.splitext(hedef_video["name"])[0].replace("_", " ")[:80] + " | @tekamuliyet #Shorts"
-                aciklama = "Tekamül Mahfili | @tekamuliyet #shorts #felsefe #tekamuliyet"
+                baslik = os.path.splitext(hedef_video["name"])[0].replace("_", " ")[:80] + " | @tekamüliyet #Shorts"
+                aciklama = "Tekamül Mahfili | @tekamüliyet #shorts #felsefe #tekamüliyet"
                 meta_dosya = drive_dosya_bul(meta_dosya_adi, klasor["id"])
                 if meta_dosya:
                     drive_dosya_indir(meta_dosya["id"], "video_meta.json")
@@ -212,7 +201,7 @@ if kuyruk_klasoru:
                     "snippet": {
                         "title": baslik,
                         "description": aciklama,
-                        "tags": ["felsefe", "bilgelik", "stoacılık", "tekamül mahfili", "tekamuliyet", "shorts"],
+                        "tags": ["felsefe", "bilgelik", "stoacılık", "tekamül mahfili", "tekamüliyet", "shorts"],
                         "categoryId": "27"
                     },
                     "status": {
