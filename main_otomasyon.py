@@ -187,8 +187,8 @@ if kuyruk_klasoru:
             try:
                 drive_dosya_indir(hedef_video["id"], yerel_video_yolu)
                 
-                baslik = os.path.splitext(hedef_video["name"])[0].replace("_", " ")[:80] + " | @tekamüliyet #Shorts"
-                aciklama = "Tekamül Mahfili | @tekamüliyet #shorts #felsefe #tekamüliyet"
+                baslik = os.path.splitext(hedef_video["name"])[0].replace("_", " ")[:80] + " | @tekamuliyet #Shorts"
+                aciklama = "Tekamül Mahfili | @tekamuliyet #shorts #felsefe #tekamuliyet"
                 meta_dosya = drive_dosya_bul(meta_dosya_adi, klasor["id"])
                 if meta_dosya:
                     drive_dosya_indir(meta_dosya["id"], "video_meta.json")
@@ -201,7 +201,7 @@ if kuyruk_klasoru:
                     "snippet": {
                         "title": baslik,
                         "description": aciklama,
-                        "tags": ["felsefe", "bilgelik", "stoacılık", "tekamül mahfili", "tekamüliyet", "shorts"],
+                        "tags": ["felsefe", "bilgelik", "stoacılık", "tekamül mahfili", "tekamuliyet", "shorts"],
                         "categoryId": "27"
                     },
                     "status": {
