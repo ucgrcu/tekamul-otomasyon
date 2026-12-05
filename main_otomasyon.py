@@ -192,17 +192,27 @@ if kuyruk_klasoru:
         if yayin_penceresi_aktif and videolar and plat_adi == "youtube" and youtube_service:
             hedef_video = videolar[0]
             yerel_video_yolu = "yuklenecek_shorts.mp4"
+            meta_dosya_adi = os.path.splitext(hedef_video["name"])[0] + ".json"
             print(f"🚀 Yayin saati geldi! YouTube'a yukleniyor: {hedef_video['name']}")
             try:
                 drive_dosya_indir(hedef_video["id"], yerel_video_yolu)
-                baslik = os.path.splitext(hedef_video["name"])[0].replace("_", " ")[:95] + " #Shorts"
-                aciklama = hedef_video.get("description") or "Tekamül Mahfili | Bilgelik ve Felsefe Notları #shorts #felsefe #tekamulmahfili"
+                
+                # Videoya ait .json bilgi kartını kontrol et
+                baslik = os.path.splitext(hedef_video["name"])[0].replace("_", " ")[:80] + " | @tekamuliyet #Shorts"
+                aciklama = "Tekamül Mahfili | @tekamuliyet #shorts #felsefe #tekamuliyet"
+                meta_dosya = drive_dosya_bul(meta_dosya_adi, klasor["id"])
+                if meta_dosya:
+                    drive_dosya_indir(meta_dosya["id"], "video_meta.json")
+                    with open("video_meta.json", "r", encoding="utf-8") as mf:
+                        meta = json.load(mf)
+                    baslik = meta.get("baslik", baslik)[:100]
+                    aciklama = meta.get("aciklama", aciklama)
 
                 body = {
                     "snippet": {
                         "title": baslik,
                         "description": aciklama,
-                        "tags": ["felsefe", "bilgelik", "stoacılık", "tekamül mahfili", "shorts"],
+                        "tags": ["felsefe", "bilgelik", "stoacılık", "tekamül mahfili", "tekamuliyet", "shorts"],
                         "categoryId": "27"
                     },
                     "status": {
@@ -215,11 +225,11 @@ if kuyruk_klasoru:
                 print(f"🎉 YouTube Shorts yayinlandi! Video ID: {yukleme_res.get('id')}")
 
                 drive_service.files().update(fileId=hedef_video["id"], body={"trashed": True}).execute()
+                if meta_dosya:
+                    drive_service.files().update(fileId=meta_dosya["id"], body={"trashed": True}).execute()
                 if os.path.exists(yerel_video_yolu):
                     os.remove(yerel_video_yolu)
             except Exception as e:
                 print(f"❌ YouTube video yukleme hatasi: {e}")
 
 print("\n✅ Otomasyon dongusu basariyla tamamlandi.")
-
-    
