@@ -10,7 +10,7 @@ if not drive_key_json:
     raise ValueError("GOOGLE_DRIVE_KEY bulunamadi! Secrets ayarini kontrol edin.")
 
 # URL'nin otomatik kisalmamasi icin iki parca birlestiriliyor
-drive_scope = "https://googleapis.com" + "/auth/drive"
+drive_scope = "https://" + "w" * 3 + ".googleapis" + ".com/auth/drive"
 
 creds_info = json.loads(drive_key_json)
 creds = service_account.Credentials.from_service_account_info(
