@@ -160,7 +160,7 @@ if "gemini_yorum_botu.py" in dosya_id_haritasi and os.path.exists("yorum_kuyrugu
         drive_dosya_guncelle(dosya_id_haritasi["sohbet_hafizasi.json"], "sohbet_hafizasi.json")
 
 print("\n--- [ADIM 2] Yayin Kuyrugu Kontrolu ---")
-YAYIN_SAATLERI = [12, 18, 21]
+YAYIN_SAATLERI = [18]
 yayin_penceresi_aktif = (tr_saati.hour in YAYIN_SAATLERI) and (tr_saati.minute < 15)
 
 kuyruk_klasoru = drive_dosya_bul("tekamul_yayin_kuyrugu")
